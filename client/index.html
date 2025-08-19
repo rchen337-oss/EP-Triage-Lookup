@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EP Triage Lookup (POC)</title>
+    <meta name="description" content="EP Triage Lookup tool for classifying cardiac diagnoses into EP-AFib, EP ONLY, or Unclear categories. POC demonstration with no patient data.">
+    <style>
+        /* CSS Reset and Base Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #2c3e50;
+            background-color: #f8fafc;
+            padding: 20px;
+        }
+
+        /* Disclaimer Banner */
+        .disclaimer-banner {
+            background-color: #fef3cd;
+            border: 1px solid #ffeaa7;
+            color: #856404;
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 24px;
+            text-align: center;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        /* Main Container */
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .header h1 {
+            color: #1e40af;
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            color: #64748b;
+            font-size: 1.1rem;
+        }
+
+        /* Input Card */
+        .input-card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-label {
+            display: block;
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 8px;
+            font-size: 1rem;
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.2s ease;
+        }
+
+        .input-field:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .check-button {
+            width: 100%;
+            background-color: #3b82f6;
+            color: white;
+            border: none;
+            padding: 14px 24px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .check-button:hover {
+            background-color: #2563eb;
+            transform: translateY(-1px);
+        }
+
+        .check-button:active {
+            transform: translateY(0);
+        }
+
+        .check-button:disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Example Buttons */
+        .examples-section {
+            margin-top: 24px;
+        }
+
+        .examples-title {
+            font-weight: 600;
+            color: #374151;
+            margin-bottom: 12px;
+        }
+
+        .examples-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 8px;
+        }
+
+        .example-button {
+            background-color: #f3f4f6;
+            border: 1px solid #d1d5db;
+            color: #374151;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-align: left;
+        }
+
+        .example-button:hover {
+            background-color: #e5e7eb;
+            border-color: #9ca3af;
+        }
+
+        /* Results Card */
+        .results-card {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            padding: 24px;
+            margin-bottom: 24px;
+            display: none;
+        }
+
+        .results-card.show {
+            display: block;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .category-label {
+            display: inline-block;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 16px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .category-ep-afib {
+            background-color: #fee2e2;
+            color: #dc2626;
+            border: 2px solid #fecaca;
+        }
+
+        .category-ep-only {
+            background-color: #dbeafe;
+            color: #2563eb;
+            border: 2px solid #bfdbfe;
+        }
+
+        .category-unclear {
+            background-color: #f3f4f6;
+            color: #6b7280;
+            border: 2px solid #d1d5db;
+        }
+
+        .matched-terms {
+            margin-bottom: 16px;
+        }
+
+        .matched-terms h3 {
+            color: #374151;
+            font-size: 1.1rem;
+            margin-bottom: 8px;
+        }
+
+        .match-item {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 8px 12px;
+            margin-bottom: 6px;
+            font-size: 14px;
+        }
+
+        .match-score {
+            color: #059669;
+            font-weight: 600;
+        }
+
+        .result-note {
+            background-color: #eff6ff;
+            border-left: 4px solid #3b82f6;
+            padding: 12px 16px;
+            border-radius: 4px;
+            font-style: italic;
+            color: #1e40af;
+        }
+
+        /* Collapsible Rules Section */
+        .rules-section {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        .rules-header {
+            background-color: #f8fafc;
+            padding: 16px 20px;
+            cursor: pointer;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: background-color 0.2s ease;
+        }
+
+        .rules-header:hover {
+            background-color: #f1f5f9;
+        }
+
+        .rules-title {
+            font-weight: 600;
+            color: #374151;
+        }
+
+        .rules-toggle {
+            transition: transform 0.2s ease;
+        }
+
+        .rules-toggle.open {
+            transform: rotate(180deg);
+        }
+
+        .rules-content {
+            padding: 20px;
+            display: none;
+        }
+
+        .rules-content.open {
+            display: block;
+        }
+
+        .rules-content h4 {
+            color: #1f2937;
+            margin-bottom: 8px;
+            margin-top: 16px;
+        }
+
+        .rules-content h4:first-child {
+            margin-top: 0;
+        }
+
+        .rules-content ul {
+            margin-left: 20px;
+            margin-bottom: 12px;
+        }
+
+        .rules-content li {
+            margin-bottom: 4px;
+            color: #4b5563;
+        }
+
+        .rules-content code {
+            background-color: #f3f4f6;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+        }
+
+        /* Loading State */
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #ffffff40;
+            border-top: 2px solid #ffffff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            body {
+                padding: 12px;
+            }
+
+            .header h1 {
+                font-size: 2rem;
+            }
+
+            .input-card, .results-card, .rules-section {
+                padding: 16px;
+            }
+
+            .examples-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .category-label {
+                font-size: 1.25rem;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .header h1 {
+                font-size: 1.75rem;
+            }
+
+            .examples-grid {
+                gap: 6px;
+            }
+        }
+
+        /* Focus styles for accessibility */
+        .check-button:focus,
+        .example-button:focus,
+        .rules-header:focus {
+            outline: 2px solid #3b82f6;
+            outline-offset: 2px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Disclaimer Banner -->
+    <div class="disclaimer-banner">
+        🚨 POC Demo — No patient data, no EHR connection.
+    </div>
+
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>EP Triage Lookup</h1>
+            <p>Classify cardiac diagnoses for electrophysiology management</p>
+        </div>
+
+        <!-- Input Section -->
+        <div class="input-card">
+            <form id="triageForm">
+                <div class="input-group">
+                    <label for="diagnosisInput" class="input-label">
+                        Enter diagnosis keyword or phrase:
+                    </label>
+                    <input 
+                        type="text" 
+                        id="diagnosisInput" 
+                        class="input-field"
+                        placeholder="e.g., atrial flutter, psvt, cardiomyopathy..."
+                        data-testid="input-diagnosis"
+                        autocomplete="off"
+                    >
+                </div>
+                <button type="submit" class="check-button" data-testid="button-check">
+                    <span class="button-text">Check Classification</span>
+                    <span class="loading" style="display: none;"></span>
+                </button>
+            </form>
+
+            <!-- Example Buttons -->
+            <div class="examples-section">
+                <div class="examples-title">Try examples:</div>
+                <div class="examples-grid">
+                    <button class="example-button" data-example="paroxysmal atrial flutter" data-testid="button-example-paf">paroxysmal atrial flutter</button>
+                    <button class="example-button" data-example="new onset flutter" data-testid="button-example-flutter">new onset flutter</button>
+                    <button class="example-button" data-example="watchman" data-testid="button-example-watchman">watchman</button>
+                    <button class="example-button" data-example="psvt" data-testid="button-example-psvt">psvt</button>
+                    <button class="example-button" data-example="svt" data-testid="button-example-svt">svt</button>
+                    <button class="example-button" data-example="icd in place" data-testid="button-example-icd">icd in place</button>
+                    <button class="example-button" data-example="non-ischemic cardiomyopathy" data-testid="button-example-cardiomyopathy">non-ischemic cardiomyopathy</button>
+                    <button class="example-button" data-example="atrial flutr" data-testid="button-example-typo">atrial flutr (typo)</button>
+                    <button class="example-button" data-example="unknown text" data-testid="button-example-unknown">unknown text</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="results-card" id="resultsCard" data-testid="card-results">
+            <div class="category-label" id="categoryLabel" data-testid="text-category"></div>
+            <div class="matched-terms" id="matchedTerms" data-testid="section-matches">
+                <h3>Matched term(s):</h3>
+                <div id="matchesList" data-testid="list-matches"></div>
+            </div>
+            <div class="result-note" id="resultNote" data-testid="text-note"></div>
+        </div>
+
+        <!-- Matching Rules Section -->
+        <div class="rules-section">
+            <div class="rules-header" id="rulesHeader" tabindex="0" data-testid="button-rules-toggle">
+                <span class="rules-title">Matching Rules & Logic</span>
+                <span class="rules-toggle" id="rulesToggle">▼</span>
+            </div>
+            <div class="rules-content" id="rulesContent" data-testid="section-rules">
+                <h4>Text Normalization</h4>
+                <ul>
+                    <li>Convert to lowercase</li>
+                    <li>Trim whitespace</li>
+                    <li>Remove punctuation (commas, slashes, extra spaces)</li>
+                </ul>
+
+                <h4>Synonym & Abbreviation Expansion</h4>
+                <ul>
+                    <li><code>af</code> or <code>afib</code> → "atrial fibrillation"</li>
+                    <li><code>flutter</code> → "atrial flutter"</li>
+                    <li><code>svt</code> → "supraventricular tachycardia"</li>
+                    <li><code>psvt</code> → "paroxysmal supraventricular tachycardia"</li>
+                    <li><code>h/o</code> → "history of"</li>
+                    <li><code>s/p</code> → "status post"</li>
+                    <li><code>icd</code> → "implantable cardioverter-defibrillator"</li>
+                    <li>Unify <code>nonischemic</code> and <code>non-ischemic</code></li>
+                </ul>
+
+                <h4>Matching Strategy</h4>
+                <ul>
+                    <li><strong>Pass 1:</strong> Substring/contains matching against dictionary entries</li>
+                    <li><strong>Pass 2:</strong> Fuzzy matching using Levenshtein distance (≤2 edits or most words match within ≤1 edit each)</li>
+                </ul>
+
+                <h4>Classification Priority</h4>
+                <ul>
+                    <li><strong>EP-AFib:</strong> Any match in atrial fibrillation/flutter category</li>
+                    <li><strong>EP ONLY:</strong> Any match in electrophysiology-only category</li>
+                    <li><strong>Unclear:</strong> No matches found</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Medical term dictionaries
+        const epAfib = [
+            "atrial flutter",
+            "new onset atrial flutter",
+            "paroxysmal atrial flutter",
+            "typical atrial flutter",
+            "presence of amulet left atrial appendage closure device",
+            "presence of watchman left atrial appendage closure device",
+            "s/p ablation of atrial fibrillation",
+            "status post ablation of atrial fibrillation"
+        ];
+
+        const epOnly = [
+            "biventricular cardiac pacemaker in situ",
+            "biventricular icd in place",
+            "cardiac pacemaker in situ",
+            "cardiomyopathy",
+            "cardiomyopathy, nonischemic",
+            "non-ischemic cardiomyopathy",
+            "nonischemic dilated cardiomyopathy",
+            "dilated cardiomyopathy",
+            "ischemic cardiomyopathy",
+            "ischemic dilated cardiomyopathy",
+            "takotsubo cardiomyopathy",
+            "peripartum cardiomyopathy",
+            "primary cardiomyopathy",
+            "other cardiomyopathy",
+            "family history of cardiomyopathy",
+            "history of cardiomyopathy",
+            "icd in place",
+            "icd, single, in situ",
+            "mobitz i atrioventricular block",
+            "mobitz type 2 second degree av block",
+            "h/o paroxysmal supraventricular tachycardia",
+            "history of cardiac radiofrequency ablation",
+            "history of paroxysmal supraventricular tachycardia",
+            "normally functioning cardiac pacemaker present",
+            "pacemaker",
+            "paroxysmal supraventricular tachycardia",
+            "psvt",
+            "supraventricular tachycardia",
+            "svt",
+            "s/p ablation of ventricular arrhythmia",
+            "s/p catheter ablation of slow pathway",
+            "s/p icd procedure",
+            "sss",
+            "wolff-parkinson-white syndrome"
+        ];
+
+        // Synonym/abbreviation expansion mappings
+        const synonyms = {
+            'af': 'atrial fibrillation',
+            'afib': 'atrial fibrillation',
+            'flutter': 'atrial flutter',
+            'svt': 'supraventricular tachycardia',
+            'psvt': 'paroxysmal supraventricular tachycardia',
+            'h/o': 'history of',
+            's/p': 'status post',
+            'icd': 'implantable cardioverter-defibrillator',
+            'nonischemic': 'non-ischemic',
+            'sss': 'sick sinus syndrome'
+        };
+
+        // Text normalization function
+        function normalize(text) {
+            return text
+                .toLowerCase()
+                .trim()
+                .replace(/[,\/\-]+/g, ' ')  // Replace punctuation with spaces
+                .replace(/\s+/g, ' ')       // Collapse multiple spaces
+                .trim();
+        }
+
+        // Synonym expansion function
+        function expandSynonyms(text) {
+            let expanded = text;
+            
+            // Apply synonym replacements
+            for (const [abbrev, full] of Object.entries(synonyms)) {
+                const regex = new RegExp('\\b' + abbrev.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'gi');
+                expanded = expanded.replace(regex, full);
+            }
+            
+            return expanded;
+        }
+
+        // Levenshtein distance calculation
+        function levenshtein(a, b) {
+            const matrix = [];
+            
+            for (let i = 0; i <= b.length; i++) {
+                matrix[i] = [i];
+            }
+            
+            for (let j = 0; j <= a.length; j++) {
+                matrix[0][j] = j;
+            }
+            
+            for (let i = 1; i <= b.length; i++) {
+                for (let j = 1; j <= a.length; j++) {
+                    if (b.charAt(i - 1) === a.charAt(j - 1)) {
+                        matrix[i][j] = matrix[i - 1][j - 1];
+                    } else {
+                        matrix[i][j] = Math.min(
+                            matrix[i - 1][j - 1] + 1, // substitution
+                            matrix[i][j - 1] + 1,     // insertion
+                            matrix[i - 1][j] + 1      // deletion
+                        );
+                    }
+                }
+            }
+            
+            return matrix[b.length][a.length];
+        }
+
+        // Find matches function with fuzzy matching
+        function findMatches(input) {
+            const normalizedInput = normalize(expandSynonyms(input));
+            const matches = [];
+            
+            // Combine all dictionaries with their categories
+            const allTerms = [
+                ...epAfib.map(term => ({ term, category: 'EP-AFib' })),
+                ...epOnly.map(term => ({ term, category: 'EP ONLY' }))
+            ];
+            
+            // Pass 1: Substring matching
+            for (const { term, category } of allTerms) {
+                const normalizedTerm = normalize(expandSynonyms(term));
+                
+                if (normalizedTerm.includes(normalizedInput) || normalizedInput.includes(normalizedTerm)) {
+                    matches.push({
+                        term: term,
+                        category: category,
+                        score: 100, // Perfect substring match
+                        matchType: 'substring'
+                    });
+                }
+            }
+            
+            // If no substring matches, try fuzzy matching
+            if (matches.length === 0) {
+                for (const { term, category } of allTerms) {
+                    const normalizedTerm = normalize(expandSynonyms(term));
+                    const distance = levenshtein(normalizedInput, normalizedTerm);
+                    const maxLength = Math.max(normalizedInput.length, normalizedTerm.length);
+                    
+                    // Accept if edit distance is ≤ 2 or similarity is high
+                    if (distance <= 2 || (distance / maxLength) <= 0.3) {
+                        const score = Math.max(0, 100 - (distance * 10));
+                        matches.push({
+                            term: term,
+                            category: category,
+                            score: score,
+                            matchType: 'fuzzy',
+                            distance: distance
+                        });
+                    }
+                }
+                
+                // Also try word-by-word fuzzy matching
+                const inputWords = normalizedInput.split(' ');
+                for (const { term, category } of allTerms) {
+                    const normalizedTerm = normalize(expandSynonyms(term));
+                    const termWords = normalizedTerm.split(' ');
+                    
+                    if (inputWords.length > 1 && termWords.length > 1) {
+                        let wordMatches = 0;
+                        let totalDistance = 0;
+                        
+                        for (const inputWord of inputWords) {
+                            let bestWordDistance = Infinity;
+                            for (const termWord of termWords) {
+                                const wordDistance = levenshtein(inputWord, termWord);
+                                bestWordDistance = Math.min(bestWordDistance, wordDistance);
+                            }
+                            if (bestWordDistance <= 1) {
+                                wordMatches++;
+                                totalDistance += bestWordDistance;
+                            }
+                        }
+                        
+                        // If most words match within distance 1
+                        if (wordMatches >= Math.ceil(inputWords.length * 0.6)) {
+                            const avgDistance = totalDistance / wordMatches;
+                            const score = Math.max(0, 100 - (avgDistance * 20));
+                            
+                            // Only add if not already present
+                            const alreadyMatched = matches.some(match => 
+                                match.term === term && match.category === category
+                            );
+                            
+                            if (!alreadyMatched) {
+                                matches.push({
+                                    term: term,
+                                    category: category,
+                                    score: score,
+                                    matchType: 'word-fuzzy',
+                                    wordMatches: wordMatches,
+                                    totalWords: inputWords.length
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Sort by score and return top 3
+            return matches
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 3);
+        }
+
+        // Classification function
+        function classify(matches) {
+            if (matches.length === 0) {
+                return {
+                    category: 'Unclear',
+                    note: 'No matching terms found. Please verify the diagnosis or try different keywords.'
+                };
+            }
+            
+            // Check for EP-AFib matches first (higher priority)
+            const afibMatches = matches.filter(match => match.category === 'EP-AFib');
+            if (afibMatches.length > 0) {
+                return {
+                    category: 'EP-AFib',
+                    note: 'Atrial flutter patterns are triaged under AFib management protocols.'
+                };
+            }
+            
+            // Check for EP ONLY matches
+            const epMatches = matches.filter(match => match.category === 'EP ONLY');
+            if (epMatches.length > 0) {
+                return {
+                    category: 'EP ONLY',
+                    note: 'Standard electrophysiology evaluation and management indicated.'
+                };
+            }
+            
+            return {
+                category: 'Unclear',
+                note: 'No clear classification found. Please review diagnosis or consult EP specialist.'
+            };
+        }
+
+        // Display results function
+        function displayResults(input, matches, classification) {
+            const resultsCard = document.getElementById('resultsCard');
+            const categoryLabel = document.getElementById('categoryLabel');
+            const matchesList = document.getElementById('matchesList');
+            const resultNote = document.getElementById('resultNote');
+            
+            // Set category label and styling
+            categoryLabel.textContent = classification.category;
+            categoryLabel.className = 'category-label';
+            
+            if (classification.category === 'EP-AFib') {
+                categoryLabel.classList.add('category-ep-afib');
+            } else if (classification.category === 'EP ONLY') {
+                categoryLabel.classList.add('category-ep-only');
+            } else {
+                categoryLabel.classList.add('category-unclear');
+            }
+            
+            // Display matches
+            if (matches.length > 0) {
+                matchesList.innerHTML = matches.map(match => {
+                    let scoreText = `${Math.round(match.score)}% match`;
+                    if (match.matchType === 'fuzzy' && match.distance !== undefined) {
+                        scoreText += ` (${match.distance} edits)`;
+                    } else if (match.matchType === 'word-fuzzy' && match.wordMatches !== undefined) {
+                        scoreText += ` (${match.wordMatches}/${match.totalWords} words)`;
+                    }
+                    
+                    return `
+                        <div class="match-item">
+                            <strong>"${match.term}"</strong> 
+                            <span class="match-score">(${scoreText})</span>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                matchesList.innerHTML = '<div class="match-item">No matches found</div>';
+            }
+            
+            // Set result note
+            resultNote.textContent = classification.note;
+            
+            // Show results card with animation
+            resultsCard.classList.add('show');
+        }
+
+        // Form submission handler
+        document.getElementById('triageForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const input = document.getElementById('diagnosisInput').value.trim();
+            if (!input) {
+                alert('Please enter a diagnosis to classify.');
+                return;
+            }
+            
+            // Show loading state
+            const button = document.querySelector('.check-button');
+            const buttonText = button.querySelector('.button-text');
+            const loading = button.querySelector('.loading');
+            
+            button.disabled = true;
+            buttonText.style.display = 'none';
+            loading.style.display = 'inline-block';
+            
+            // Simulate processing delay for better UX
+            setTimeout(() => {
+                const matches = findMatches(input);
+                const classification = classify(matches);
+                displayResults(input, matches, classification);
+                
+                // Reset button state
+                button.disabled = false;
+                buttonText.style.display = 'inline';
+                loading.style.display = 'none';
+            }, 500);
+        });
+
+        // Example button handlers
+        document.querySelectorAll('.example-button').forEach(button => {
+            button.addEventListener('click', function() {
+                const example = this.getAttribute('data-example');
+                document.getElementById('diagnosisInput').value = example;
+                
+                // Auto-submit the form
+                setTimeout(() => {
+                    document.getElementById('triageForm').dispatchEvent(new Event('submit'));
+                }, 100);
+            });
+        });
+
+        // Collapsible rules section
+        document.getElementById('rulesHeader').addEventListener('click', function() {
+            const content = document.getElementById('rulesContent');
+            const toggle = document.getElementById('rulesToggle');
+            
+            content.classList.toggle('open');
+            toggle.classList.toggle('open');
+        });
+
+        // Keyboard support for rules toggle
+        document.getElementById('rulesHeader').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                this.click();
+            }
+        });
+
+        // Auto-focus input on page load
+        window.addEventListener('load', function() {
+            document.getElementById('diagnosisInput').focus();
+        });
+    </script>
+</body>
+</html>
