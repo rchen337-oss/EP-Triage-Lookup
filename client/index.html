@@ -317,6 +317,26 @@
             font-size: 13px;
         }
 
+        /* Manual Lookup Styles */
+        .lookup-list {
+            margin-bottom: 16px;
+        }
+
+        .lookup-item {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 4px;
+            padding: 6px 10px;
+            margin-bottom: 4px;
+            font-size: 13px;
+            font-family: monospace;
+        }
+
+        .lookup-item.highlighted {
+            background-color: #fef3cd;
+            border-color: #fbbf24;
+        }
+
         /* Loading State */
         .loading {
             display: inline-block;
@@ -386,7 +406,7 @@
         <!-- Header -->
         <div class="header">
             <h1>EP Triage Lookup</h1>
-            <p>Classify cardiac diagnoses for electrophysiology management</p>
+            <p>Type a diagnosis; get the recommended clinic. Designed to improve referral accuracy.</p>
         </div>
 
         <!-- Input Section -->
@@ -423,7 +443,8 @@
                     <button class="example-button" data-example="icd in place" data-testid="button-example-icd">icd in place</button>
                     <button class="example-button" data-example="non-ischemic cardiomyopathy" data-testid="button-example-cardiomyopathy">non-ischemic cardiomyopathy</button>
                     <button class="example-button" data-example="atrial flutr" data-testid="button-example-typo">atrial flutr (typo)</button>
-                    <button class="example-button" data-example="unknown text" data-testid="button-example-unknown">unknown text</button>
+                    <button class="example-button" data-example="s/p ablation of ventricular arrhythmia" data-testid="button-example-ventricular">s/p ablation ventricular</button>
+                    <button class="example-button" data-example="ablation" data-testid="button-example-generic">ablation (generic)</button>
                 </div>
             </div>
         </div>
@@ -478,10 +499,25 @@
                 </ul>
             </div>
         </div>
+
+        <!-- Manual Lookup Section -->
+        <div class="rules-section">
+            <div class="rules-header" id="manualLookupHeader" tabindex="0" data-testid="button-manual-lookup-toggle">
+                <span class="rules-title">Manual Lookup</span>
+                <span class="rules-toggle" id="manualLookupToggle">▼</span>
+            </div>
+            <div class="rules-content" id="manualLookupContent" data-testid="section-manual-lookup">
+                <h4 id="epAfibCount">EP-AFib rules/list (count: 0)</h4>
+                <div class="lookup-list" id="epAfibList" data-testid="list-ep-afib"></div>
+
+                <h4 id="epOnlyCount">EP-ONLY list (count: 0)</h4>
+                <div class="lookup-list" id="epOnlyList" data-testid="list-ep-only"></div>
+            </div>
+        </div>
     </div>
 
     <script>
-        // Medical term dictionaries
+        // Medical term dictionaries (easily editable)
         const epAfib = [
             "atrial flutter",
             "new onset atrial flutter",
@@ -530,6 +566,23 @@
             "wolff-parkinson-white syndrome"
         ];
 
+        // AFib classification gates and rules
+        const AFIB_WHITELIST = [
+            "atrial fibrillation",
+            "atrial flutter", 
+            "watchman",
+            "left atrial appendage closure device",
+            "amulet"
+        ];
+
+        const GENERIC_WORDS = [
+            "ablation",
+            "s/p",
+            "status post",
+            "history of",
+            "h/o"
+        ];
+
         // Synonym/abbreviation expansion mappings
         const synonyms = {
             'af': 'atrial fibrillation',
@@ -567,6 +620,11 @@
             return expanded;
         }
 
+        // Check if haystack contains any item from the list
+        function containsAny(haystack, list) {
+            return list.some(item => haystack.includes(item));
+        }
+
         // Levenshtein distance calculation
         function levenshtein(a, b) {
             const matrix = [];
@@ -596,139 +654,108 @@
             return matrix[b.length][a.length];
         }
 
-        // Find matches function with fuzzy matching
-        function findMatches(input) {
-            const normalizedInput = normalize(expandSynonyms(input));
+        // Match input against a list of terms
+        function matchList(input, list) {
             const matches = [];
+            const normalizedInput = normalize(expandSynonyms(input));
             
-            // Combine all dictionaries with their categories
-            const allTerms = [
-                ...epAfib.map(term => ({ term, category: 'EP-AFib' })),
-                ...epOnly.map(term => ({ term, category: 'EP ONLY' }))
-            ];
-            
-            // Pass 1: Substring matching
-            for (const { term, category } of allTerms) {
+            for (const term of list) {
                 const normalizedTerm = normalize(expandSynonyms(term));
                 
+                // Phase A: Substring matching
                 if (normalizedTerm.includes(normalizedInput) || normalizedInput.includes(normalizedTerm)) {
                     matches.push({
                         term: term,
-                        category: category,
-                        score: 100, // Perfect substring match
-                        matchType: 'substring'
+                        score: 100,
+                        matchType: 'substring',
+                        distance: 0
                     });
                 }
-            }
-            
-            // If no substring matches, try fuzzy matching
-            if (matches.length === 0) {
-                for (const { term, category } of allTerms) {
-                    const normalizedTerm = normalize(expandSynonyms(term));
+                // Phase B: Fuzzy matching (only if no substring match)
+                else {
                     const distance = levenshtein(normalizedInput, normalizedTerm);
-                    const maxLength = Math.max(normalizedInput.length, normalizedTerm.length);
-                    
-                    // Accept if edit distance is ≤ 2 or similarity is high
-                    if (distance <= 2 || (distance / maxLength) <= 0.3) {
+                    if (distance <= 2) {
                         const score = Math.max(0, 100 - (distance * 10));
                         matches.push({
                             term: term,
-                            category: category,
                             score: score,
                             matchType: 'fuzzy',
                             distance: distance
                         });
                     }
                 }
-                
-                // Also try word-by-word fuzzy matching
-                const inputWords = normalizedInput.split(' ');
-                for (const { term, category } of allTerms) {
-                    const normalizedTerm = normalize(expandSynonyms(term));
-                    const termWords = normalizedTerm.split(' ');
-                    
-                    if (inputWords.length > 1 && termWords.length > 1) {
-                        let wordMatches = 0;
-                        let totalDistance = 0;
-                        
-                        for (const inputWord of inputWords) {
-                            let bestWordDistance = Infinity;
-                            for (const termWord of termWords) {
-                                const wordDistance = levenshtein(inputWord, termWord);
-                                bestWordDistance = Math.min(bestWordDistance, wordDistance);
-                            }
-                            if (bestWordDistance <= 1) {
-                                wordMatches++;
-                                totalDistance += bestWordDistance;
-                            }
-                        }
-                        
-                        // If most words match within distance 1
-                        if (wordMatches >= Math.ceil(inputWords.length * 0.6)) {
-                            const avgDistance = totalDistance / wordMatches;
-                            const score = Math.max(0, 100 - (avgDistance * 20));
-                            
-                            // Only add if not already present
-                            const alreadyMatched = matches.some(match => 
-                                match.term === term && match.category === category
-                            );
-                            
-                            if (!alreadyMatched) {
-                                matches.push({
-                                    term: term,
-                                    category: category,
-                                    score: score,
-                                    matchType: 'word-fuzzy',
-                                    wordMatches: wordMatches,
-                                    totalWords: inputWords.length
-                                });
-                            }
-                        }
-                    }
-                }
             }
             
-            // Sort by score and return top 3
-            return matches
-                .sort((a, b) => b.score - a.score)
-                .slice(0, 3);
+            // Sort by: substring > fuzzy, then by score, then by distance
+            return matches.sort((a, b) => {
+                if (a.matchType !== b.matchType) {
+                    return a.matchType === 'substring' ? -1 : 1;
+                }
+                if (a.score !== b.score) {
+                    return b.score - a.score;
+                }
+                return a.distance - b.distance;
+            });
         }
 
-        // Classification function
-        function classify(matches) {
-            if (matches.length === 0) {
-                return {
-                    category: 'Unclear',
-                    note: 'No matching terms found. Please verify the diagnosis or try different keywords.'
-                };
-            }
+        // Main classification function with new AFib logic
+        function classify(input) {
+            const normalizedInput = normalize(expandSynonyms(input));
             
-            // Check for EP-AFib matches first (higher priority)
-            const afibMatches = matches.filter(match => match.category === 'EP-AFib');
-            if (afibMatches.length > 0) {
-                return {
-                    category: 'EP-AFib',
-                    note: 'Atrial flutter patterns are triaged under AFib management protocols.'
-                };
-            }
-            
-            // Check for EP ONLY matches
-            const epMatches = matches.filter(match => match.category === 'EP ONLY');
-            if (epMatches.length > 0) {
+            // 1) Check negative rule for ventricular ablation
+            if (normalizedInput.includes('ventricular') && 
+                containsAny(normalizedInput, ['ablation', 'status post', 's/p'])) {
                 return {
                     category: 'EP ONLY',
-                    note: 'Standard electrophysiology evaluation and management indicated.'
+                    note: 'Ventricular ablation procedures are classified as EP-only.',
+                    matches: [],
+                    triggeredBy: 'negative rule (ventricular ablation)'
                 };
             }
             
-            return {
-                category: 'Unclear',
-                note: 'No clear classification found. Please review diagnosis or consult EP specialist.'
-            };
+            // 2) Check AFib whitelist presence
+            const hasAfibGate = containsAny(normalizedInput, AFIB_WHITELIST);
+            
+            // 3) Match against both lists
+            const afibMatches = matchList(input, epAfib);
+            const epMatches = matchList(input, epOnly);
+            
+            // 4) Apply classification logic
+            if (hasAfibGate && afibMatches.length > 0) {
+                const whitelistHits = AFIB_WHITELIST.filter(gate => normalizedInput.includes(gate));
+                return {
+                    category: 'EP-AFib',
+                    note: 'Atrial flutter patterns are triaged under AFib management protocols.',
+                    matches: afibMatches.slice(0, 3).map(m => ({...m, category: 'EP-AFib'})),
+                    triggeredBy: `AFib whitelist: ${whitelistHits.join(', ')}`
+                };
+            }
+            else if (epMatches.length > 0) {
+                return {
+                    category: 'EP ONLY',
+                    note: 'Standard electrophysiology evaluation and management indicated.',
+                    matches: epMatches.slice(0, 3).map(m => ({...m, category: 'EP ONLY'})),
+                    triggeredBy: 'EP-only match'
+                };
+            }
+            else {
+                // Check if only generic words were found (should not trigger AFib)
+                const hasGenericOnly = containsAny(normalizedInput, GENERIC_WORDS) && 
+                                     !containsAny(normalizedInput, AFIB_WHITELIST);
+                
+                return {
+                    category: 'Unclear',
+                    note: hasGenericOnly ? 
+                        'Generic terms found but no specific diagnosis match.' :
+                        'No matching terms found. Please verify the diagnosis or try different keywords.',
+                    matches: [],
+                    triggeredBy: 'no match'
+                };
+            }
         }
 
         // Display results function
-        function displayResults(input, matches, classification) {
+        function displayResults(input, classification) {
             const resultsCard = document.getElementById('resultsCard');
             const categoryLabel = document.getElementById('categoryLabel');
             const matchesList = document.getElementById('matchesList');
@@ -747,24 +774,35 @@
             }
             
             // Display matches
-            if (matches.length > 0) {
-                matchesList.innerHTML = matches.map(match => {
+            if (classification.matches && classification.matches.length > 0) {
+                matchesList.innerHTML = classification.matches.map(match => {
                     let scoreText = `${Math.round(match.score)}% match`;
                     if (match.matchType === 'fuzzy' && match.distance !== undefined) {
                         scoreText += ` (${match.distance} edits)`;
-                    } else if (match.matchType === 'word-fuzzy' && match.wordMatches !== undefined) {
-                        scoreText += ` (${match.wordMatches}/${match.totalWords} words)`;
                     }
                     
                     return `
                         <div class="match-item">
                             <strong>"${match.term}"</strong> 
                             <span class="match-score">(${scoreText})</span>
+                            <br><small>${match.category || 'Unknown'}</small>
                         </div>
                     `;
                 }).join('');
+                
+                // Add triggered by information
+                if (classification.triggeredBy) {
+                    matchesList.innerHTML += `<div class="match-item" style="background-color: #e0f7fa;">
+                        <strong>Triggered by:</strong> ${classification.triggeredBy}
+                    </div>`;
+                }
             } else {
                 matchesList.innerHTML = '<div class="match-item">No matches found</div>';
+                if (classification.triggeredBy) {
+                    matchesList.innerHTML += `<div class="match-item" style="background-color: #e0f7fa;">
+                        <strong>Reason:</strong> ${classification.triggeredBy}
+                    </div>`;
+                }
             }
             
             // Set result note
@@ -772,6 +810,49 @@
             
             // Show results card with animation
             resultsCard.classList.add('show');
+        }
+
+        // Initialize manual lookup lists
+        function initializeManualLookup() {
+            const epAfibCountEl = document.getElementById('epAfibCount');
+            const epAfibListEl = document.getElementById('epAfibList');
+            const epOnlyCountEl = document.getElementById('epOnlyCount');
+            const epOnlyListEl = document.getElementById('epOnlyList');
+            
+            // Update counts
+            epAfibCountEl.textContent = `EP-AFib rules/list (count: ${epAfib.length})`;
+            epOnlyCountEl.textContent = `EP-ONLY list (count: ${epOnly.length})`;
+            
+            // Populate lists
+            epAfibListEl.innerHTML = epAfib.map(term => 
+                `<div class="lookup-item" data-term="${term}">"${term}"</div>`
+            ).join('');
+            
+            epOnlyListEl.innerHTML = epOnly.map(term => 
+                `<div class="lookup-item" data-term="${term}">"${term}"</div>`
+            ).join('');
+        }
+
+        // Highlight matching terms in manual lookup
+        function highlightManualLookup(input) {
+            const normalizedInput = normalize(expandSynonyms(input)).toLowerCase();
+            const lookupItems = document.querySelectorAll('.lookup-item');
+            
+            lookupItems.forEach(item => {
+                const term = item.getAttribute('data-term');
+                const normalizedTerm = normalize(expandSynonyms(term)).toLowerCase();
+                
+                // Check if this term would match
+                const isSubstringMatch = normalizedTerm.includes(normalizedInput) || 
+                                       normalizedInput.includes(normalizedTerm);
+                const isFuzzyMatch = !isSubstringMatch && levenshtein(normalizedInput, normalizedTerm) <= 2;
+                
+                if (isSubstringMatch || isFuzzyMatch) {
+                    item.classList.add('highlighted');
+                } else {
+                    item.classList.remove('highlighted');
+                }
+            });
         }
 
         // Form submission handler
@@ -795,9 +876,9 @@
             
             // Simulate processing delay for better UX
             setTimeout(() => {
-                const matches = findMatches(input);
-                const classification = classify(matches);
-                displayResults(input, matches, classification);
+                const classification = classify(input);
+                displayResults(input, classification);
+                highlightManualLookup(input);
                 
                 // Reset button state
                 button.disabled = false;
@@ -819,6 +900,19 @@
             });
         });
 
+        // Input change handler for real-time manual lookup highlighting
+        document.getElementById('diagnosisInput').addEventListener('input', function(e) {
+            const input = e.target.value.trim();
+            if (input) {
+                highlightManualLookup(input);
+            } else {
+                // Clear highlights when input is empty
+                document.querySelectorAll('.lookup-item').forEach(item => {
+                    item.classList.remove('highlighted');
+                });
+            }
+        });
+
         // Collapsible rules section
         document.getElementById('rulesHeader').addEventListener('click', function() {
             const content = document.getElementById('rulesContent');
@@ -836,9 +930,27 @@
             }
         });
 
-        // Auto-focus input on page load
+        // Collapsible manual lookup section
+        document.getElementById('manualLookupHeader').addEventListener('click', function() {
+            const content = document.getElementById('manualLookupContent');
+            const toggle = document.getElementById('manualLookupToggle');
+            
+            content.classList.toggle('open');
+            toggle.classList.toggle('open');
+        });
+
+        // Keyboard support for manual lookup toggle
+        document.getElementById('manualLookupHeader').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                this.click();
+            }
+        });
+
+        // Initialize on page load
         window.addEventListener('load', function() {
             document.getElementById('diagnosisInput').focus();
+            initializeManualLookup();
         });
     </script>
 </body>

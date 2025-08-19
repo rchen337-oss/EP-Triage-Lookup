@@ -1,0 +1,111 @@
+Modify the existing single‑page app with the following precise updates.
+
+## GOAL (unchanged)
+- Input: a diagnosis string (may include typos, synonyms, abbreviations).
+- Output: classify as "EP-AFib", "EP ONLY", or "Unclear".
+- Pure front-end (HTML/CSS/JS), no external APIs, no PHI, no EHR connection.
+
+## 1) FIX AFIB LOGIC — ADD AFIB GATES & NEGATIVE RULES
+Implement AFib classification only when AFib-specific phrases are present.
+- AFIB_WHITELIST (must hit at least one to allow AFib):
+  ["atrial fibrillation", "atrial flutter", "watchman", "left atrial appendage closure device", "amulet"]
+- GENERIC_WORDS (never alone trigger AFib): ["ablation","s/p","status post","history of","h/o"]
+- NEGATIVE_RULE for ventricular ablation:
+  If input contains "ventricular" and also contains any of ["ablation","s/p","status post"] → force "EP ONLY".
+Matching flow (after normalization/synonym expansion):
+  1) If input hits NEGATIVE_RULE → classify "EP ONLY" (return).
+  2) If input hits any AFIB_WHITELIST phrase and matches an epAfib item (substring first; otherwise Levenshtein <=2) → "EP-AFib".
+  3) Else if input matches any epOnly term (substring first; otherwise Levenshtein <=2) → "EP ONLY".
+  4) Else → "Unclear".
+Important: generic words must NOT by themselves produce "EP-AFib".
+
+Keep the two-phase matching:
+- Phase A: substring/contains
+- Phase B: Levenshtein distance <= 2 (implement a small JS function; no external libs).
+When multiple hits exist, rank by: (a) AFIB_WHITELIST presence, (b) substring match over fuzzy, (c) lower distance score.
+
+## 2) UPDATE SUBTITLE (UI COPY)
+Change the subtitle under the main title to:
+"Type a diagnosis; get the recommended clinic. Designed to improve referral accuracy."
+
+## 3) ADD 'MANUAL LOOKUP' COLLAPSIBLE (UNDER THE LOGIC SECTION)
+- A collapsible / details panel titled "Manual Lookup".
+- Inside, render:
+  - "EP‑AFib rules/list (count: N)" and list all epAfib items.
+  - "EP‑ONLY list (count: M)" and list all epOnly items.
+- Keep the arrays exposed in code for easy maintenance.
+- (Optional) If the main input has text, filter/highlight matching rows in this list without affecting classification.
+
+## 4) NORMALIZATION & SYNONYM EXPANSION (retain/improve)
+- Normalize input & dictionary terms:
+  lowercase, trim spaces, remove punctuation, collapse multiple spaces.
+- Expand common synonyms/abbreviations BEFORE matching:
+  "af" or "afib" -> "atrial fibrillation"
+  "flutter" -> "atrial flutter"
+  "svt" -> "supraventricular tachycardia"
+  "psvt" -> "paroxysmal supraventricular tachycardia"
+  "h/o" -> "history of"
+  "s/p" -> "status post"
+  unify "nonischemic" and "non-ischemic"
+  "icd" -> "implantable cardioverter-defibrillator"
+
+## 5) DATA ARRAYS (keep editable at top of JS)
+Use the current epAfib and epOnly arrays you already seeded. Ensure these examples remain:
+epAfib includes:
+  "atrial flutter",
+  "new onset atrial flutter",
+  "paroxysmal atrial flutter",
+  "typical atrial flutter",
+  "presence of amulet left atrial appendage closure device",
+  "presence of watchman left atrial appendage closure device",
+  "s/p ablation of atrial fibrillation",
+  "status post ablation of atrial fibrillation"
+
+epOnly includes (abbrev):
+  "biventricular cardiac pacemaker in situ",
+  "biventricular icd in place",
+  "cardiac pacemaker in situ",
+  "icd in place",
+  "icd, single, in situ",
+  "mobitz i atrioventricular block",
+  "mobitz type 2 second degree av block",
+  "supraventricular tachycardia",
+  "svt",
+  "psvt",
+  "paroxysmal supraventricular tachycardia",
+  "wolff-parkinson-white syndrome",
+  "s/p ablation of ventricular arrhythmia",
+  "s/p catheter ablation of slow pathway",
+  "s/p icd procedure",
+  "normally functioning cardiac pacemaker present",
+  "pacemaker",
+  plus cardiomyopathy & variants (nonischemic/non-ischemic/dilated/ischemic/etc.), history/family history items.
+
+## 6) UI/UX
+- Keep current layout. Update subtitle text per #2.
+- In results card, show:
+  - Final classification (EP‑AFib / EP ONLY / Unclear)
+  - "Matched term(s)" — list up to top 3 matched entries with type (AFib/EP) and score.
+  - Note: If classified as EP‑AFib due to whitelist, show which whitelist phrase(s) triggered it.
+- Add a "Logic" collapsible (if not present), followed by the new "Manual Lookup" collapsible.
+- Retain "POC Demo — No patient data, no EHR connection." banner.
+
+## 7) TEST CASES (buttons to auto-fill)
+- "paroxysmal atrial flutter" → EP‑AFib
+- "new onset flutter" → EP‑AFib (flutter is AFib gate)
+- "watchman" → EP‑AFib
+- "psvt" → EP ONLY
+- "svt" → EP ONLY
+- "icd in place" → EP ONLY
+- "non-ischemic cardiomyopathy" → EP ONLY
+- "atrial flutr" (typo) → EP‑AFib (via fuzzy + AFib whitelist)
+- "s/p ablation of ventricular arrhythmia" → EP ONLY (negative rule)
+- "ablation" (generic only) → Unclear
+
+## 8) CODE QUALITY
+- Small, readable JS. Functions to implement/keep:
+  normalize(), expandSynonyms(), containsAny(haystack, list), levenshtein(a,b),
+  matchList(input, list), classify(input).
+- No libraries, no network calls. Desktop and mobile responsive. Keyboard accessible.
+
+Deliver a working update per above.
