@@ -1,0 +1,120 @@
+Build a single-page web app (pure HTML/CSS/JavaScript, no frameworks, no bundlers) called
+“EP Triage Lookup (POC)”. It contains:
+
+GOAL
+- A text input where a user types a diagnosis keyword (may include typos, synonyms, or abbreviations).
+- When the user clicks “Check” (or presses Enter), classify the input into:
+  1) "EP-AFib"
+  2) "EP ONLY"
+  3) "Unclear" (no match)
+- Use local in-memory dictionaries for terms. Do NOT call any external APIs. No PHI, no EHR integration.
+
+DATA
+- Provide two arrays: epAfib[] and epOnly[].
+- Seed them with these examples (exact strings), and make it easy to add more later.
+
+epAfib = [
+  "atrial flutter",
+  "new onset atrial flutter",
+  "paroxysmal atrial flutter",
+  "typical atrial flutter",
+  "presence of amulet left atrial appendage closure device",
+  "presence of watchman left atrial appendage closure device",
+  "s/p ablation of atrial fibrillation",
+  "status post ablation of atrial fibrillation"
+];
+
+epOnly = [
+  "biventricular cardiac pacemaker in situ",
+  "biventricular icd in place",
+  "cardiac pacemaker in situ",
+  "cardiomyopathy",
+  "cardiomyopathy, nonischemic",
+  "non-ischemic cardiomyopathy",
+  "nonischemic dilated cardiomyopathy",
+  "dilated cardiomyopathy",
+  "ischemic cardiomyopathy",
+  "ischemic dilated cardiomyopathy",
+  "takotsubo cardiomyopathy",
+  "peripartum cardiomyopathy",
+  "primary cardiomyopathy",
+  "other cardiomyopathy",
+  "family history of cardiomyopathy",
+  "history of cardiomyopathy",
+  "icd in place",
+  "icd, single, in situ",
+  "mobitz i atrioventricular block",
+  "mobitz type 2 second degree av block",
+  "h/o paroxysmal supraventricular tachycardia",
+  "history of cardiac radiofrequency ablation",
+  "history of paroxysmal supraventricular tachycardia",
+  "normally functioning cardiac pacemaker present",
+  "pacemaker",
+  "paroxysmal supraventricular tachycardia",
+  "psvt",
+  "supraventricular tachycardia",
+  "svt",
+  "s/p ablation of ventricular arrhythmia",
+  "s/p catheter ablation of slow pathway",
+  "s/p icd procedure",
+  "sss",
+  "wolff-parkinson-white syndrome"
+];
+
+MATCHING REQUIREMENTS
+1) Normalize input and dictionary terms:
+   - lowercase
+   - trim spaces
+   - remove punctuation like commas, slashes, extra spaces
+2) Expand common synonyms/abbreviations BEFORE matching:
+   - "af" or "afib" -> "atrial fibrillation"
+   - "flutter" -> "atrial flutter"
+   - "svt" -> "supraventricular tachycardia"
+   - "psvt" -> "paroxysmal supraventricular tachycardia"
+   - "h/o" -> "history of"
+   - "s/p" -> "status post"
+   - "icd" -> "implantable cardioverter-defibrillator"
+   - also unify "nonischemic" and "non-ischemic"
+3) Do matching in two passes:
+   (A) substring/contains match against each dictionary entry
+   (B) if no hit, do fuzzy matching using a lightweight Levenshtein distance function implemented in JS
+       (no external libs). Consider it a match if distance <= 2 relative to the target or if most words
+       match within distance <= 1 each. Pick the best-scoring match.
+4) Classification priority:
+   - If any epAfib item matches -> classify "EP-AFib"
+   - Else if any epOnly item matches -> classify "EP ONLY"
+   - Else -> "Unclear"
+
+UI/UX
+- Centered card layout with a heading, one text input, and a primary button "Check".
+- On submit, render a result card below with:
+  - Category (EP-AFib / EP ONLY / Unclear) as a big label
+  - “Matched term(s): …” (list up to top 3 matches with their scores)
+  - A short note: e.g., for AFib, “Atrial flutter patterns are triaged under AFib management.”
+- Include a collapsible section “Matching rules” explaining normalization and synonym expansion.
+- Provide a small “Try examples” list (buttons) to auto-fill input:
+  - "paroxysmal atrial flutter"
+  - "new onset flutter"
+  - "watchman"
+  - "psvt"
+  - "svt"
+  - "icd in place"
+  - "non-ischemic cardiomyopathy"
+  - "atrial flutr" (intentional typo)
+  - "unknown text"
+
+ENGINEERING
+- Single HTML file with embedded CSS and JS (or 3 small files).
+- Implement helper functions: normalize(), expandSynonyms(), levenshtein(a,b), findMatches(), classify().
+- No external libraries. No network calls.
+- Code should be clean, commented, and easy to extend (data arrays at top, logic below).
+
+ACCESSIBILITY & RESPONSIVE
+- Input has clear label and placeholder.
+- Button is keyboard accessible (Enter to submit).
+- Works on desktop and mobile widths.
+
+HEADER DISCLAIMER
+- Add a small banner: “POC Demo — No patient data, no EHR connection.”
+
+Deliver a working app that meets the above spec.
